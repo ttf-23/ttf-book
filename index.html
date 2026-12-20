@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>紀錄 / tantingfang 的書庫</title>
-    <link rel="manifest" href="manifest.json?v=115">
+    <link rel="manifest" href="manifest.json?v=112">
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         .active-tab { border-bottom: 3px solid #215865; color: #215865; font-weight: bold; }
@@ -46,7 +46,8 @@
     <div id="tabContainer" class="max-w-4xl mx-auto p-4 flex gap-6 border-b overflow-x-auto bg-white sticky top-[65px] z-40"></div>
 
     <main class="max-w-4xl mx-auto p-4 pb-28">
-        <div class="flex justify-end mb-3">
+        <div class="flex items-center justify-between mb-3">
+            <span id="categoryBookCount" class="text-sm text-slate-500 dark:text-zinc-400">目前分類共 0 本</span>
             <div class="flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-zinc-700 dark:bg-zinc-800" aria-label="資料夾顯示方式">
                 <button id="viewListBtn" class="view-toggle" onclick="setFolderLayout('list')" title="單欄顯示" aria-label="單欄顯示">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h10"/></svg>
@@ -218,7 +219,9 @@
             document.querySelectorAll('.modal-text').forEach(t => t.classList.replace('text-slate-900', 'text-zinc-100'));
             document.querySelectorAll('.book-modal-form').forEach(f => f.classList.replace('bg-slate-100', 'bg-zinc-800'));
             document.querySelectorAll('.modal-footer').forEach(f => f.classList.replace('border-slate-100', 'border-zinc-800'));
-        }        function exitSecretStyle() {
+        }
+
+        function exitSecretStyle() {
             document.documentElement.classList.remove('dark');
             document.getElementById('bodyBg').className = "bg-slate-50 min-h-screen font-sans transition-colors duration-300 text-slate-900";
             document.getElementById('navBg').className = "bg-white shadow-sm sticky top-0 z-50";
@@ -244,17 +247,50 @@
 
         let folderLayout = localStorage.getItem('folder_layout_v111') || 'two';
 
-        // 使用中文「筆畫」排序規則，比對作者姓名第一個字；支援一般中文姓氏以外的字。
-        // zh-u-co-stroke 是 Unicode/ICU 的中文筆畫排序規則。
-        const authorStrokeCollator = new Intl.Collator('zh-u-co-stroke', {
-            usage: 'sort',
-            sensitivity: 'variant'
-        });
+        // 與畫面作者資料夾使用相同的首字筆畫資料，讓雲端試算表排序一致。
+        const firstCharStrokeMap = {
+                '一':1,'乙':1,'丁':2,'七':2,'乃':2,'九':2,'了':2,'力':2,'刀':2,'又':2,
+                '三':3,'于':3,'上':3,'子':3,'山':3,'千':3,'小':3,'才':3,'凡':3,'女':3,'大':3,'口':3,'馬':10,
+                '王':4,'方':4,'毛':4,'牛':4,'文':4,'尤':4,'孔':4,'尹':4,'元':4,'公':4,'水':4,'石':5,
+                '白':5,'田':5,'申':5,'甘':5,'史':5,'左':5,'右':5,'司':5,'包':5,'古':5,'平':5,'玉':5,
+                '朱':6,'江':6,'任':6,'伍':6,'向':6,'成':6,'安':6,'羊':6,'米':6,'匡':6,'池':6,'全':6,'呂':7,
+                '李':7,'吳':7,'何':7,'宋':7,'杜':7,'沈':7,'余':7,'邱':7,'辛':7,'肖':7,'車':7,'巫':7,'貝':7,
+                '林':8,'周':8,'易':8,'孟':8,'卓':8,'尚':8,'季':8,'岳':8,'金':8,'房':8,'范':8,'武':8,'幸':8,
+                '胡':9,'姜':9,'姚':9,'施':9,'柳':9,'洪':9,'段':9,'侯':9,'查':9,'宣':9,'皇':9,'韋':9,'俞':9,
+                '徐':10,'孫':10,'馬':10,'高':10,'唐':10,'袁':10,'夏':10,'凌':10,'秦':10,'殷':10,'柴':10,'陶':10,'翁':10,
+                '張':11,'陳':11,'梁':11,'許':11,'曹':11,'章':11,'崔':11,'龔':11,'莊':11,'梅':11,'常':11,'麥':11,'符':11,
+                '黃':12,'馮':12,'彭':12,'曾':12,'董':12,'傅':12,'程':12,'賀':12,'覃':12,'喬':12,'湯':12,'舒':12,'焦':12,
+                '楊':13,'葉':15,'楚':13,'詹':13,'雷':13,'虞':13,'路':13,'裘':13,'解':13,'廉':13,'蒙':13,'滕':14,
+                '趙':14,'鄧':14,'蔣':14,'蔡':14,'熊':14,'廖':14,'管':14,'聞':14,'翟':14,'榮':14,'齊':14,'寧':14,
+                '劉':15,'郭':15,'萬':15,'葉':15,'歐':15,'樊':15,'黎':15,'潘':16,'薛':16,'龍':16,'霍':16,'鮑':16,'穆':16,
+                '韓':17,'謝':17,'魏':17,'鍾':17,'鞠':17,'戴':17,'藍':18,'蕭':18,'顏':18,'聶':18,'豐':18,'瞿':18,
+                '鄭':19,'羅':20,'嚴':20,'譚':19,'蘇':22,'龐':19,'顧':21,'饒':21,'欒':23,'龔':22
+            };
 
-        function compareAuthorFirstCharByStroke(nameA, nameB) {
-            const firstA = [...String(nameA || '')][0] || '';
-            const firstB = [...String(nameB || '')][0] || '';
-            return authorStrokeCollator.compare(firstA, firstB);
+        function getFirstCharStrokeCount(name) {
+            const firstChar = [...String(name || '')][0] || '';
+            return Object.prototype.hasOwnProperty.call(firstCharStrokeMap, firstChar)
+                ? firstCharStrokeMap[firstChar]
+                : null;
+        }
+
+        function compareAuthorNameByStroke(nameA, nameB, getStrokeCount) {
+            const charsA = [...String(nameA || '')];
+            const charsB = [...String(nameB || '')];
+            const maxLength = Math.min(charsA.length, charsB.length);
+
+            for (let i = 0; i < maxLength; i++) {
+                const strokeA = getStrokeCount(charsA[i]);
+                const strokeB = getStrokeCount(charsB[i]);
+
+                // 兩字都查不到筆畫時，繼續比較下一字。
+                if (strokeA === null && strokeB === null) continue;
+                if (strokeA === null) return 1;
+                if (strokeB === null) return -1;
+                if (strokeA !== strokeB) return strokeA - strokeB;
+            }
+
+            return 0;
         }
 
         function buildSpreadsheetOrder(sourceBooks) {
@@ -280,8 +316,9 @@
                         const lengthDifference = [...a.authorName].length - [...b.authorName].length;
                         if (lengthDifference) return lengthDifference;
 
-                        const strokeDifference = compareAuthorFirstCharByStroke(a.authorName, b.authorName);
-                        if (strokeDifference !== 0) return strokeDifference;
+                        // 第三順位：姓名字數相同時，從第一個字開始逐字比較筆畫。
+                        const nameStrokeDifference = compareAuthorNameByStroke(a.authorName, b.authorName, getFirstCharStrokeCount);
+                        if (nameStrokeDifference !== 0) return nameStrokeDifference;
                         return a.originalIndex - b.originalIndex;
                     });
 
@@ -327,17 +364,16 @@
                 activeTab = currentCats[0].name;
             }
 
-            // 每個分類各自統計書籍數量；一般與隱密書庫使用各自的 books 資料，不會互相混算。
-            document.getElementById('tabContainer').innerHTML = currentCats.map(cat => {
-                const categoryBookCount = books.filter(book => book.category === cat.name).length;
-                return `
-                    <button onclick="switchTab('${escapeHTML(cat.name)}')" class="pb-2.5 whitespace-nowrap text-sm ${activeTab === cat.name ? tabBtnStyle : 'text-slate-400 hover:text-slate-600'}">
-                        ${escapeHTML(cat.name)} <span class="ml-1 text-xs ${isSecretMode ? 'text-zinc-500' : 'text-slate-400'}">(${categoryBookCount})</span>
-                    </button>
-                `;
-            }).join('');
+            // 分類名稱維持原樣，不在分類標籤旁加入數量。
+            document.getElementById('tabContainer').innerHTML = currentCats.map(cat => `
+                <button onclick="switchTab('${escapeHTML(cat.name)}')" class="pb-2.5 whitespace-nowrap text-sm ${activeTab === cat.name ? tabBtnStyle : 'text-slate-400 hover:text-slate-600'}">
+                    ${escapeHTML(cat.name)}
+                </button>
+            `).join('');
 
             const filteredBooks = books.filter(b => b.category === activeTab);
+            const countLabel = document.getElementById('categoryBookCount');
+            if (countLabel) countLabel.textContent = `目前分類共 ${filteredBooks.length} 本`;
             const bookContainer = document.getElementById('bookContainer');
             bookContainer.className = `folder-layout-${folderLayout}`;
             const layoutButtons = {
@@ -363,6 +399,33 @@
                 authorGroups.get(authorName).push(book);
             });
 
+            // 常見中文姓氏／作者首字的筆畫數。未知字不強行猜測，遇到未知字時維持原始順序。
+            const firstCharStrokeMap = {
+                '一':1,'乙':1,'丁':2,'七':2,'乃':2,'九':2,'了':2,'力':2,'刀':2,'又':2,
+                '三':3,'于':3,'上':3,'子':3,'山':3,'千':3,'小':3,'才':3,'凡':3,'女':3,'大':3,'口':3,'馬':10,
+                '王':4,'方':4,'毛':4,'牛':4,'文':4,'尤':4,'孔':4,'尹':4,'元':4,'公':4,'水':4,'石':5,
+                '白':5,'田':5,'申':5,'甘':5,'史':5,'左':5,'右':5,'司':5,'包':5,'古':5,'平':5,'玉':5,
+                '朱':6,'江':6,'任':6,'伍':6,'向':6,'成':6,'安':6,'羊':6,'米':6,'匡':6,'池':6,'全':6,'呂':7,
+                '李':7,'吳':7,'何':7,'宋':7,'杜':7,'沈':7,'余':7,'邱':7,'辛':7,'肖':7,'車':7,'巫':7,'貝':7,
+                '林':8,'周':8,'易':8,'孟':8,'卓':8,'尚':8,'季':8,'岳':8,'金':8,'房':8,'范':8,'武':8,'幸':8,
+                '胡':9,'姜':9,'姚':9,'施':9,'柳':9,'洪':9,'段':9,'侯':9,'查':9,'宣':9,'皇':9,'韋':9,'俞':9,
+                '徐':10,'孫':10,'馬':10,'高':10,'唐':10,'袁':10,'夏':10,'凌':10,'秦':10,'殷':10,'柴':10,'陶':10,'翁':10,
+                '張':11,'陳':11,'梁':11,'許':11,'曹':11,'章':11,'崔':11,'龔':11,'莊':11,'梅':11,'常':11,'麥':11,'符':11,
+                '黃':12,'馮':12,'彭':12,'曾':12,'董':12,'傅':12,'程':12,'賀':12,'覃':12,'喬':12,'湯':12,'舒':12,'焦':12,
+                '楊':13,'葉':15,'楚':13,'詹':13,'雷':13,'虞':13,'路':13,'裘':13,'解':13,'廉':13,'蒙':13,'滕':14,
+                '趙':14,'鄧':14,'蔣':14,'蔡':14,'熊':14,'廖':14,'管':14,'聞':14,'翟':14,'榮':14,'齊':14,'寧':14,
+                '劉':15,'郭':15,'萬':15,'葉':15,'歐':15,'樊':15,'黎':15,'潘':16,'薛':16,'龍':16,'霍':16,'鮑':16,'穆':16,
+                '韓':17,'謝':17,'魏':17,'鍾':17,'鞠':17,'戴':17,'藍':18,'蕭':18,'顏':18,'聶':18,'豐':18,'瞿':18,
+                '鄭':19,'羅':20,'嚴':20,'譚':19,'蘇':22,'龐':19,'顧':21,'饒':21,'欒':23,'龔':22
+            };
+
+            function getFirstCharStrokeCount(name) {
+                const firstChar = [...String(name || '')][0] || '';
+                return Object.prototype.hasOwnProperty.call(firstCharStrokeMap, firstChar)
+                    ? firstCharStrokeMap[firstChar]
+                    : null;
+            }
+
             const sortedGroups = [...authorGroups.entries()]
                 .map(([authorName, groupBooks], originalIndex) => ({ authorName, groupBooks, originalIndex }))
                 .sort((a, b) => {
@@ -374,9 +437,9 @@
                     const lengthDifference = [...a.authorName].length - [...b.authorName].length;
                     if (lengthDifference !== 0) return lengthDifference;
 
-                    // 第三順位：比較作者姓名第一個字的筆畫順序（少筆畫優先）。
-                    const strokeDifference = compareAuthorFirstCharByStroke(a.authorName, b.authorName);
-                    if (strokeDifference !== 0) return strokeDifference;
+                    // 第三順位：姓名字數相同時，逐字比較筆畫；前一字相同才比較下一字。
+                    const nameStrokeDifference = compareAuthorNameByStroke(a.authorName, b.authorName, getFirstCharStrokeCount);
+                    if (nameStrokeDifference !== 0) return nameStrokeDifference;
 
                     // 若以上條件都相同，維持原本資料順序。
                     return a.originalIndex - b.originalIndex;
@@ -435,7 +498,9 @@
                         <div class="px-2 pb-2 space-y-2">${rows}</div>
                     </details>`;
                 }).join('');
-            }            if(filteredBooks.length === 0) {
+            }
+
+            if(filteredBooks.length === 0) {
                 bookContainer.innerHTML = `<div class="text-center py-12 ${textMuted} text-xs">此分類目前是空的。點右下角 + 新增書本</div>`;
             }
 
